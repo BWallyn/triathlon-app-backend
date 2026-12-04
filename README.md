@@ -1,4 +1,4 @@
-# tri-backend
+# Triathlon App Backend
 
 API FastAPI de suivi d'entraînement triathlon : import de fichiers `.FIT` Garmin, charge
 (CTL/ATL/TSB), volumes hebdo, saisie du matin (VFC, FC repos, sommeil) et **résumé texte pour le coach**.
