@@ -1,0 +1,54 @@
+from datetime import date, datetime
+
+from sqlalchemy import Boolean, Date, DateTime, Float, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class Activity(Base):
+    __tablename__ = "activities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    file_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    start_time: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
+    sport: Mapped[str] = mapped_column(String(16))  # swim | bike | run | other
+    sub_sport: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    indoor: Mapped[bool] = mapped_column(Boolean, default=False)
+    duration_s: Mapped[float] = mapped_column(Float)
+    distance_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ascent_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_power: Mapped[float | None] = mapped_column(Float, nullable=True)
+    norm_power: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Découplage cardiaque (%), 1re vs 2e moitié ; None si séance trop courte / données absentes
+    decoupling_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    decoupling_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)  # power | speed
+    # Saisis par l'athlète
+    rpe: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Wellness(Base):
+    __tablename__ = "wellness"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    resting_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hrv_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    body_battery: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AthleteSettings(Base):
+    """Une seule ligne (id=1). Tout est nullable : rien n'est supposé."""
+
+    __tablename__ = "athlete_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    hr_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hr_rest: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lthr: Mapped[float | None] = mapped_column(Float, nullable=True)  # FC au seuil
+    trimp_b: Mapped[float | None] = mapped_column(Float, nullable=True)  # coefficient de Banister
+    ftp_w: Mapped[float | None] = mapped_column(Float, nullable=True)  # home trainer (capteur)
