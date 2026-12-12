@@ -32,7 +32,13 @@ def activity_load(a: Activity, s: AthleteSettings) -> tuple[float | None, str]:
     if power and s.ftp_w:
         return round(metrics.tss_power(a.duration_s, power, s.ftp_w), 1), "tss_power"
     if a.avg_hr and not missing_settings(s)["hr"]:
-        p = metrics.HrParams(s.hr_max, s.hr_rest, s.lthr, s.trimp_b)
+        hr_max = s.hr_max
+        hr_rest = s.hr_rest
+        lthr = s.lthr
+        trimp_b = s.trimp_b
+        if hr_max is None or hr_rest is None or lthr is None or trimp_b is None:
+            return None, "missing"
+        p = metrics.HrParams(hr_max, hr_rest, lthr, trimp_b)
         return round(metrics.hr_load(a.duration_s, a.avg_hr, p), 1), "hr"
     return None, "missing"
 

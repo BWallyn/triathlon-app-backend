@@ -27,9 +27,9 @@ def get_engine():
 
 
 def init_db() -> None:
-    from app import models  # noqa: F401
+    from app import models
 
-    Base.metadata.create_all(get_engine())
+    models.Base.metadata.create_all(get_engine())
 
 
 def get_session() -> Iterator[Session]:
