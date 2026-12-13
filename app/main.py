@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from app.auth import require_token
 from app.config import get_config
@@ -27,6 +29,11 @@ app.add_middleware(
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/")
+def root():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
 for r in (activities, metrics, settings, summary, wellness):

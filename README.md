@@ -13,12 +13,15 @@ uvicorn app.main:app --reload
 pytest
 ```
 
-Docs interactives : http://localhost:8000/docs (authentification : bouton *Authorize*, jeton = `API_TOKEN`).
+Tableau de bord : http://localhost:8000 (saisir le jeton `API_TOKEN` pour charger vos données).
+Docs interactives : http://localhost:8000/docs (bouton *Authorize*, jeton = `API_TOKEN`).
 
-## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/health`)
+## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/` et `/health`)
 
 | Méthode | Route | Rôle |
 |---|---|---|
+| GET | `/` | Informations sur l'API et liens utiles |
+| GET | `/health` | Vérification de disponibilité |
 | POST | `/activities/upload` | Import de un ou plusieurs `.fit` (dédoublonné par hash) |
 | GET / PATCH / DELETE | `/activities`, `/activities/{id}` | Liste, RPE + notes, suppression |
 | GET / PUT | `/settings` | FC max, FC repos, FC seuil, coefficient TRIMP, FTP |

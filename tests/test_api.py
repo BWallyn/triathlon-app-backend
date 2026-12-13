@@ -1,8 +1,17 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
+
+from sqlalchemy.orm import Session
 
 from app.db import get_engine
 from app.models import Activity
-from sqlalchemy.orm import Session
+
+
+def test_root_serves_dashboard(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "<title>Tri Coach — Training Dashboard</title>" in response.text
 
 
 def test_requires_token(client):
@@ -27,7 +36,7 @@ def test_wellness_upsert_and_summary(client):
     client.put(f"/wellness/{day}", json={"resting_hr": 48, "hrv_ms": 70, "sleep_hours": 7.5})
     assert client.get("/wellness").json()[0]["resting_hr"] == 48
     with Session(get_engine()) as s:
-        s.add(Activity(file_hash="h1", start_time=datetime.utcnow(), sport="bike", indoor=True,
+        s.add(Activity(file_hash="h1", start_time=datetime.now(UTC), sport="bike", indoor=True,
                        duration_s=3600, avg_power=180, norm_power=190, avg_hr=140))
         s.commit()
     client.put("/settings", json={"ftp_w": 200})

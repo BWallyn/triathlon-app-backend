@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -82,7 +83,11 @@ def week_start(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def weekly_volumes(rows: list[tuple[date, str, float, float | None]], weeks: int, today: date) -> list[dict]:
+def weekly_volumes(
+    rows: Sequence[tuple[date, str, float | int, float | int | None]],
+    weeks: int,
+    today: date,
+) -> list[dict]:
     """rows = (jour, sport, durée_s, distance_m). Renvoie `weeks` semaines (lundi→dimanche)."""
     first = week_start(today) - timedelta(weeks=weeks - 1)
     agg: dict[date, dict[str, dict[str, float]]] = defaultdict(
