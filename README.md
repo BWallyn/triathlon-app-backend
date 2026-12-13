@@ -13,15 +13,51 @@ uvicorn app.main:app --reload
 pytest
 ```
 
-Tableau de bord : http://localhost:8000 (saisir le jeton `API_TOKEN` pour charger vos données).
-Docs interactives : http://localhost:8000/docs (bouton *Authorize*, jeton = `API_TOKEN`).
+Docs interactives : http://localhost:8000/docs (authentification : bouton *Authorize*, jeton = `API_TOKEN`).
 
-## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/` et `/health`)
+## Base de données
+
+Le stockage est choisi par la variable `DATABASE_URL` (SQLAlchemy), sans changement de code :
+
+| Environnement | `DATABASE_URL` |
+|---|---|
+| Local (défaut) | `sqlite:///./data/tri.db` (rien à définir) |
+| Production | URL de connexion Neon, ex. `postgresql://user:mdp@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require` |
+
+- Les URL `postgres://` et `postgresql://` sont converties automatiquement vers le driver `psycopg` (v3).
+- Garde `sslmode=require` dans l'URL Neon.
+- Neon coupe les connexions inactives et met la base en veille : le pool vérifie chaque connexion avant usage
+  (`pool_pre_ping`) et la recycle toutes les 5 min. La première requête après une veille peut être plus lente.
+- Les requêtes préparées côté serveur sont désactivées, ce qui est compatible avec l'hôte *pooled* de Neon.
+- Les tests tournent sur SQLite (base temporaire).
+
+### Migrations (Alembic)
+
+Le schéma est géré par Alembic (`alembic.ini`, dossier `migrations/`). La base est mise à jour toute seule au
+démarrage de l'API (`alembic upgrade head`, sans effet si elle est déjà à jour), en local comme sur Neon.
+
+```bash
+alembic upgrade head                                   # appliquer à la main (utilise DATABASE_URL)
+alembic upgrade head --sql                             # afficher le SQL sans l'exécuter
+alembic revision --autogenerate -m "ajout d'une colonne"   # après avoir modifié app/models.py
+alembic current                                        # version de la base
+alembic downgrade -1                                   # annuler la dernière migration
+```
+
+- Après toute modification de `app/models.py` : générer la migration, **relire le fichier créé**, le committer
+  avec le modèle. Le test `tests/test_migrations.py` échoue si un modèle et ses migrations divergent.
+- Une base locale créée avant Alembic (par `create_all`) est reprise telle quelle au premier démarrage.
+- Les commandes `alembic` lisent la même configuration que l'API : `API_TOKEN` et `DATABASE_URL` doivent être définis
+  (fichier `.env` ou variables d'environnement).
+- Le dossier `alembic.ini` + `migrations/` doit être présent à côté de `app/` sur le serveur (installation
+  éditable `pip install -e .` ou copie du dépôt entier).
+- Si l'API tourne avec plusieurs workers/instances, lance plutôt `alembic upgrade head` une fois au déploiement
+  pour éviter deux migrations simultanées.
+
+## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/health`)
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/` | Informations sur l'API et liens utiles |
-| GET | `/health` | Vérification de disponibilité |
 | POST | `/activities/upload` | Import de un ou plusieurs `.fit` (dédoublonné par hash) |
 | GET / PATCH / DELETE | `/activities`, `/activities/{id}` | Liste, RPE + notes, suppression |
 | GET / PUT | `/settings` | FC max, FC repos, FC seuil, coefficient TRIMP, FTP |
@@ -45,5 +81,4 @@ Docs interactives : http://localhost:8000/docs (bouton *Authorize*, jeton = `API
 
 ## Limites connues
 
-- Pas de migrations (`create_all`) : à ajouter avec Alembic dès que le schéma se stabilise.
 - Pas de zones de FC ni de CSS natation : à ajouter après les tests de calibration.
