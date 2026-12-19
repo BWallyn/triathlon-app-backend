@@ -1,7 +1,8 @@
 # Triathlon App Backend
 
 API FastAPI de suivi d'entraînement triathlon : import de fichiers `.FIT` Garmin, charge
-(CTL/ATL/TSB), volumes hebdo, saisie du matin (VFC, FC repos, sommeil) et **résumé texte pour le coach**.
+(CTL/ATL/TSB), volumes hebdo, saisie du matin (VFC, FC repos, sommeil), plan de course
+(courses + phases) et **résumé texte pour le coach**.
 
 ## Démarrage
 
@@ -15,45 +16,6 @@ pytest
 
 Docs interactives : http://localhost:8000/docs (authentification : bouton *Authorize*, jeton = `API_TOKEN`).
 
-## Base de données
-
-Le stockage est choisi par la variable `DATABASE_URL` (SQLAlchemy), sans changement de code :
-
-| Environnement | `DATABASE_URL` |
-|---|---|
-| Local (défaut) | `sqlite:///./data/tri.db` (rien à définir) |
-| Production | URL de connexion Neon, ex. `postgresql://user:mdp@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require` |
-
-- Les URL `postgres://` et `postgresql://` sont converties automatiquement vers le driver `psycopg` (v3).
-- Garde `sslmode=require` dans l'URL Neon.
-- Neon coupe les connexions inactives et met la base en veille : le pool vérifie chaque connexion avant usage
-  (`pool_pre_ping`) et la recycle toutes les 5 min. La première requête après une veille peut être plus lente.
-- Les requêtes préparées côté serveur sont désactivées, ce qui est compatible avec l'hôte *pooled* de Neon.
-- Les tests tournent sur SQLite (base temporaire).
-
-### Migrations (Alembic)
-
-Le schéma est géré par Alembic (`alembic.ini`, dossier `migrations/`). La base est mise à jour toute seule au
-démarrage de l'API (`alembic upgrade head`, sans effet si elle est déjà à jour), en local comme sur Neon.
-
-```bash
-alembic upgrade head                                   # appliquer à la main (utilise DATABASE_URL)
-alembic upgrade head --sql                             # afficher le SQL sans l'exécuter
-alembic revision --autogenerate -m "ajout d'une colonne"   # après avoir modifié app/models.py
-alembic current                                        # version de la base
-alembic downgrade -1                                   # annuler la dernière migration
-```
-
-- Après toute modification de `app/models.py` : générer la migration, **relire le fichier créé**, le committer
-  avec le modèle. Le test `tests/test_migrations.py` échoue si un modèle et ses migrations divergent.
-- Une base locale créée avant Alembic (par `create_all`) est reprise telle quelle au premier démarrage.
-- Les commandes `alembic` lisent la même configuration que l'API : `API_TOKEN` et `DATABASE_URL` doivent être définis
-  (fichier `.env` ou variables d'environnement).
-- Le dossier `alembic.ini` + `migrations/` doit être présent à côté de `app/` sur le serveur (installation
-  éditable `pip install -e .` ou copie du dépôt entier).
-- Si l'API tourne avec plusieurs workers/instances, lance plutôt `alembic upgrade head` une fois au déploiement
-  pour éviter deux migrations simultanées.
-
 ## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/health`)
 
 | Méthode | Route | Rôle |
@@ -63,7 +25,13 @@ alembic downgrade -1                                   # annuler la dernière mi
 | GET / PUT | `/settings` | FC max, FC repos, FC seuil, coefficient TRIMP, FTP |
 | PUT / GET | `/wellness/{jour}`, `/wellness` | Saisie du matin |
 | GET | `/metrics/pmc`, `/metrics/weekly` | CTL/ATL/TSB, volumes par discipline |
+| GET / POST / PUT / DELETE | `/plan/races`, `/plan/races/{id}` | Courses du plan (nom, date, distance en texte libre, notes) |
+| GET / POST / PUT / DELETE | `/plan/phases`, `/plan/phases/{id}` | Phases de préparation (nom, début, fin, notes) |
 | GET | `/summary/coach` | Texte à coller dans la conversation avec le coach |
+
+Le plan est vide au départ : rien n'est pré-rempli. `PUT` remplace tous les champs de l'élément.
+Les tables `races` et `phases` sont créées au démarrage par `create_all` (aucune migration nécessaire
+pour de nouvelles tables).
 
 ## Choix de calcul (tout est une estimation, signalée comme telle)
 
@@ -81,4 +49,6 @@ alembic downgrade -1                                   # annuler la dernière mi
 
 ## Limites connues
 
+- Pas de migrations (`create_all`) : à ajouter avec Alembic dès que le schéma se stabilise.
 - Pas de zones de FC ni de CSS natation : à ajouter après les tests de calibration.
+- Pas de nom d'appareil Garmin stocké (le frontend affiche simplement « Garmin »).
