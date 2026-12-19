@@ -52,3 +52,27 @@ class AthleteSettings(Base):
     lthr: Mapped[float | None] = mapped_column(Float, nullable=True)  # FC au seuil
     trimp_b: Mapped[float | None] = mapped_column(Float, nullable=True)  # coefficient de Banister
     ftp_w: Mapped[float | None] = mapped_column(Float, nullable=True)  # home trainer (capteur)
+
+
+class Race(Base):
+    """Une course du plan (saisie par l'athlète, rien n'est pré-rempli)."""
+
+    __tablename__ = "races"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    race_date: Mapped[date] = mapped_column(Date, index=True)
+    distance: Mapped[str | None] = mapped_column(String(60), nullable=True)  # texte libre (« M », « 70.3 »…)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Phase(Base):
+    """Une phase de préparation (base, spécifique, affûtage…) sur un intervalle de dates."""
+
+    __tablename__ = "phases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    start_day: Mapped[date] = mapped_column(Date, index=True)
+    end_day: Mapped[date] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)

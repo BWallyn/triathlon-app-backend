@@ -1,7 +1,8 @@
 # Triathlon App Backend
 
 API FastAPI de suivi d'entraînement triathlon : import de fichiers `.FIT` Garmin, charge
-(CTL/ATL/TSB), volumes hebdo, saisie du matin (VFC, FC repos, sommeil) et **résumé texte pour le coach**.
+(CTL/ATL/TSB), volumes hebdo, saisie du matin (VFC, FC repos, sommeil), plan de course
+(courses + phases) et **résumé texte pour le coach**.
 
 ## Démarrage
 
@@ -13,21 +14,24 @@ uvicorn app.main:app --reload
 pytest
 ```
 
-Tableau de bord : http://localhost:8000 (saisir le jeton `API_TOKEN` pour charger vos données).
-Docs interactives : http://localhost:8000/docs (bouton *Authorize*, jeton = `API_TOKEN`).
+Docs interactives : http://localhost:8000/docs (authentification : bouton *Authorize*, jeton = `API_TOKEN`).
 
-## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/` et `/health`)
+## Endpoints (tous sous `Authorization: Bearer <API_TOKEN>`, sauf `/health`)
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/` | Informations sur l'API et liens utiles |
-| GET | `/health` | Vérification de disponibilité |
 | POST | `/activities/upload` | Import de un ou plusieurs `.fit` (dédoublonné par hash) |
 | GET / PATCH / DELETE | `/activities`, `/activities/{id}` | Liste, RPE + notes, suppression |
 | GET / PUT | `/settings` | FC max, FC repos, FC seuil, coefficient TRIMP, FTP |
 | PUT / GET | `/wellness/{jour}`, `/wellness` | Saisie du matin |
 | GET | `/metrics/pmc`, `/metrics/weekly` | CTL/ATL/TSB, volumes par discipline |
+| GET / POST / PUT / DELETE | `/plan/races`, `/plan/races/{id}` | Courses du plan (nom, date, distance en texte libre, notes) |
+| GET / POST / PUT / DELETE | `/plan/phases`, `/plan/phases/{id}` | Phases de préparation (nom, début, fin, notes) |
 | GET | `/summary/coach` | Texte à coller dans la conversation avec le coach |
+
+Le plan est vide au départ : rien n'est pré-rempli. `PUT` remplace tous les champs de l'élément.
+Les tables `races` et `phases` sont créées au démarrage par `create_all` (aucune migration nécessaire
+pour de nouvelles tables).
 
 ## Choix de calcul (tout est une estimation, signalée comme telle)
 
@@ -47,3 +51,4 @@ Docs interactives : http://localhost:8000/docs (bouton *Authorize*, jeton = `API
 
 - Pas de migrations (`create_all`) : à ajouter avec Alembic dès que le schéma se stabilise.
 - Pas de zones de FC ni de CSS natation : à ajouter après les tests de calibration.
+- Pas de nom d'appareil Garmin stocké (le frontend affiche simplement « Garmin »).

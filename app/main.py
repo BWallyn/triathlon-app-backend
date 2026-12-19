@@ -1,14 +1,12 @@
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 
 from app.auth import require_token
 from app.config import get_config
 from app.db import init_db
-from app.routers import activities, metrics, settings, summary, wellness
+from app.routers import activities, metrics, plan, settings, summary, wellness
 
 
 @asynccontextmanager
@@ -31,10 +29,5 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/")
-def root():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
-
-
-for r in (activities, metrics, settings, summary, wellness):
+for r in (activities, metrics, plan, settings, summary, wellness):
     app.include_router(r.router, dependencies=[Depends(require_token)])
