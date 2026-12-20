@@ -34,6 +34,9 @@ def serialize(w: Wellness) -> dict:
         "motivation": w.motivation,
         "soreness": w.soreness,
         "sleep_quality": w.sleep_quality,
+        "fatigue": w.fatigue,
+        "stress": w.stress,
+        "hrv_avg7_ms": w.hrv_avg7_ms,
         "notes": w.notes,
     }
 
