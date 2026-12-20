@@ -41,3 +41,14 @@ def test_phase_crud_and_validation(client):
     assert client.delete(f"/plan/phases/{pid}").status_code == 204
     assert client.get("/plan/phases").status_code == 200
     assert client.delete(f"/plan/phases/{pid}").status_code == 404
+
+
+def test_single_main_race(client):
+    a = client.post("/plan/races", json={"name": "A", "race_date": "2027-06-19", "is_main": True}).json()["id"]
+    b = client.post("/plan/races", json={"name": "B", "race_date": "2027-05-29", "is_main": True}).json()["id"]
+    mains = lambda: [x["id"] for x in client.get("/plan/races").json() if x["is_main"]]
+    assert mains() == [b]  # la création de B a retiré le statut à A
+    assert client.post(f"/plan/races/{a}/main").json()["is_main"] is True
+    assert mains() == [a]
+    client.delete(f"/plan/races/{a}")
+    client.delete(f"/plan/races/{b}")

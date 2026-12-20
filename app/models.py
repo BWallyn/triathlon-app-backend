@@ -64,6 +64,7 @@ class Race(Base):
     race_date: Mapped[date] = mapped_column(Date, index=True)
     distance: Mapped[str | None] = mapped_column(String(60), nullable=True)  # texte libre (« M », « 70.3 »…)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_main: Mapped[bool] = mapped_column(Boolean, default=False)  # Is this the main race of the season?
 
 
 class Phase(Base):

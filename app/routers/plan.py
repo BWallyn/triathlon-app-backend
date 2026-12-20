@@ -4,7 +4,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -18,6 +18,7 @@ class RaceIn(BaseModel):
     race_date: date
     distance: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=2000)
+    is_main: bool = False
 
 
 class PhaseIn(BaseModel):
@@ -40,7 +41,14 @@ def _race(r: Race) -> dict:
         "race_date": r.race_date.isoformat(),
         "distance": r.distance,
         "notes": r.notes,
+        "is_main": r.is_main,
     }
+
+
+def _make_main(session: Session, race: Race) -> None:
+    """Une seule course principale : les autres repassent en secondaires."""
+    session.execute(update(Race).where(Race.id != race.id).values(is_main=False))
+    race.is_main = True
 
 
 def _phase(p: Phase) -> dict:
@@ -71,16 +79,31 @@ def list_races(session: Session = Depends(get_session)):
 def create_race(body: RaceIn, session: Session = Depends(get_session)):
     r = Race(**body.model_dump())
     session.add(r)
+    session.flush()
+    if r.is_main:
+        _make_main(session, r)
     session.commit()
     return _race(r)
 
 
 @router.put("/races/{race_id}")
 def update_race(race_id: int, body: RaceIn, session: Session = Depends(get_session)):
-    """Remplace tous les champs de la course."""
+    """Remplace tous les champs de la course (is_main absent = secondaire)."""
     r = _get(session, Race, race_id, "Course")
     for k, v in body.model_dump().items():
         setattr(r, k, v)
+    session.flush()
+    if r.is_main:
+        _make_main(session, r)
+    session.commit()
+    return _race(r)
+
+
+@router.post("/races/{race_id}/main")
+def set_main_race(race_id: int, session: Session = Depends(get_session)):
+    """Désigne cette course comme principale (les autres deviennent secondaires)."""
+    r = _get(session, Race, race_id, "Course")
+    _make_main(session, r)
     session.commit()
     return _race(r)
 
