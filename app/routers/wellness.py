@@ -16,6 +16,9 @@ class WellnessIn(BaseModel):
     hrv_ms: float | None = Field(default=None, gt=0, lt=400)
     sleep_hours: float | None = Field(default=None, ge=0, le=16)
     body_battery: float | None = Field(default=None, ge=0, le=100)
+    motivation: int | None = Field(default=None, ge=1, le=5)
+    soreness: int | None = Field(default=None, ge=1, le=5)
+    sleep_quality: int | None = Field(default=None, ge=1, le=5)
     notes: str | None = Field(default=None, max_length=2000)
 
 
@@ -26,6 +29,9 @@ def serialize(w: Wellness) -> dict:
         "hrv_ms": w.hrv_ms,
         "sleep_hours": w.sleep_hours,
         "body_battery": w.body_battery,
+        "motivation": w.motivation,
+        "soreness": w.soreness,
+        "sleep_quality": w.sleep_quality,
         "notes": w.notes,
     }
 

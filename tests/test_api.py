@@ -44,3 +44,12 @@ def test_wellness_upsert_and_summary(client):
     assert "tss_power" in text and "ESTIMÉE" in text
     pmc = client.get("/metrics/pmc").json()
     assert pmc["series"][-1]["warmup"] is True
+
+
+def test_wellness_subjective_scores(client):
+    day = date.today().isoformat()
+    r = client.put(f"/wellness/{day}", json={"motivation": 4, "soreness": 2, "sleep_quality": 3})
+    assert r.status_code == 200
+    assert (r.json()["motivation"], r.json()["soreness"], r.json()["sleep_quality"]) == (4, 2, 3)
+    assert client.put(f"/wellness/{day}", json={"motivation": 6}).status_code == 422
+    assert client.put(f"/wellness/{day}", json={"soreness": 0}).status_code == 422
