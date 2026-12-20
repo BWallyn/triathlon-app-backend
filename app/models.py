@@ -38,6 +38,10 @@ class Wellness(Base):
     hrv_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     body_battery: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Subjective scores (1-5) : 1 = really bad, 5 = very good
+    motivation: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = very motivated
+    soreness: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = very sore
+    sleep_quality: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = excellent
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
