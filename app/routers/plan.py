@@ -1,14 +1,15 @@
 """Plan de course : courses et phases de préparation (saisies par l'athlète)."""
 
 from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.models import Phase, Race
+from app.models import Phase, PlannedWorkout, Race
 
 router = APIRouter(prefix="/plan", tags=["plan"])
 
@@ -142,4 +143,42 @@ def update_phase(phase_id: int, body: PhaseIn, session: Session = Depends(get_se
 @router.delete("/phases/{phase_id}", status_code=204)
 def delete_phase(phase_id: int, session: Session = Depends(get_session)):
     session.delete(_get(session, Phase, phase_id, "Phase"))
+    session.commit()
+
+
+# --- Séances prévues ---------------------------------------------------------------------
+
+class PlannedWorkoutIn(BaseModel):
+    day: date
+    sport: Literal["swim", "bike", "run", "other"]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+def _workout(w: PlannedWorkout) -> dict:
+    return {"id": w.id, "day": w.day.isoformat(), "sport": w.sport, "title": w.title}
+
+
+@router.get("/workouts")
+def list_workouts(
+    from_day: date | None = None, to_day: date | None = None, session: Session = Depends(get_session)
+):
+    q = select(PlannedWorkout).order_by(PlannedWorkout.day, PlannedWorkout.id)
+    if from_day:
+        q = q.where(PlannedWorkout.day >= from_day)
+    if to_day:
+        q = q.where(PlannedWorkout.day <= to_day)
+    return [_workout(w) for w in session.scalars(q)]
+
+
+@router.post("/workouts", status_code=201)
+def create_workout(body: PlannedWorkoutIn, session: Session = Depends(get_session)):
+    w = PlannedWorkout(**body.model_dump())
+    session.add(w)
+    session.commit()
+    return _workout(w)
+
+
+@router.delete("/workouts/{workout_id}", status_code=204)
+def delete_workout(workout_id: int, session: Session = Depends(get_session)):
+    session.delete(_get(session, PlannedWorkout, workout_id, "Séance prévue"))
     session.commit()

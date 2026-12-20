@@ -77,3 +77,14 @@ class Phase(Base):
     start_day: Mapped[date] = mapped_column(Date, index=True)
     end_day: Mapped[date] = mapped_column(Date)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PlannedWorkout(Base):
+    """Une séance prévue : jour, sport et titre libre."""
+
+    __tablename__ = "planned_workouts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    sport: Mapped[str] = mapped_column(String(16))  # swim | bike | run | other
+    title: Mapped[str] = mapped_column(String(120))

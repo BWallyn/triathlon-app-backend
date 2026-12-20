@@ -28,6 +28,7 @@ Docs interactives : http://localhost:8000/docs (authentification : bouton *Autho
 | GET / POST / PUT / DELETE | `/plan/races`, `/plan/races/{id}` | Courses du plan (nom, date, distance en texte libre, notes) |
 | GET / POST / PUT / DELETE | `/plan/phases`, `/plan/phases/{id}` | Phases de préparation (nom, début, fin, notes) |
 | GET | `/summary/coach` | Texte à coller dans la conversation avec le coach |
+| GET / POST / DELETE | `/plan/workouts`, `/plan/workouts/{id}` | Séances prévues (jour, sport, titre libre) ; `GET` accepte `from_day` / `to_day` |
 
 Le plan est vide au départ : rien n'est pré-rempli. `PUT` remplace tous les champs de l'élément.
 Les tables `races` et `phases` sont créées au démarrage par `create_all` (aucune migration nécessaire
