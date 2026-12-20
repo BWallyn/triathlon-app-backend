@@ -52,3 +52,20 @@ def test_single_main_race(client):
     assert mains() == [a]
     client.delete(f"/plan/races/{a}")
     client.delete(f"/plan/races/{b}")
+
+
+def test_planned_workouts_crud_and_filter(client):
+    a = client.post("/plan/workouts", json={"day": "2027-02-03", "sport": "run", "title": "  Footing  "})
+    assert a.status_code == 201 and a.json()["title"] == "Footing"
+    b = client.post("/plan/workouts", json={"day": "2027-02-01", "sport": "swim", "title": "Technique"}).json()
+    c = client.post("/plan/workouts", json={"day": "2027-03-01", "sport": "bike", "title": "Sortie longue"}).json()
+
+    rows = client.get("/plan/workouts", params={"from_day": "2027-02-01", "to_day": "2027-02-07"}).json()
+    assert [r["id"] for r in rows] == [b["id"], a.json()["id"]]  # triées par date, hors c
+
+    assert client.post("/plan/workouts", json={"day": "2027-02-01", "sport": "yoga", "title": "x"}).status_code == 422
+    assert client.post("/plan/workouts", json={"day": "2027-02-01", "sport": "run", "title": "   "}).status_code == 422
+
+    for w in (a.json(), b, c):
+        assert client.delete(f"/plan/workouts/{w['id']}").status_code == 204
+    assert client.delete(f"/plan/workouts/{c['id']}").status_code == 404
