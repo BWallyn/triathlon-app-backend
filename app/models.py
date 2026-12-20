@@ -42,6 +42,9 @@ class Wellness(Base):
     motivation: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = very motivated
     soreness: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = very sore
     sleep_quality: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = excellent
+    fatigue: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = very tired
+    stress: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 5 = very stressed
+    hrv_avg7_ms: Mapped[float | None] = mapped_column(Float, nullable=True)  # Garmin 7-day rolling avg (CSV import only)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 

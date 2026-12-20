@@ -19,6 +19,8 @@ class WellnessIn(BaseModel):
     motivation: int | None = Field(default=None, ge=1, le=5)
     soreness: int | None = Field(default=None, ge=1, le=5)
     sleep_quality: int | None = Field(default=None, ge=1, le=5)
+    fatigue: int | None = Field(default=None, ge=1, le=5)
+    stress: int | None = Field(default=None, ge=1, le=5)
     notes: str | None = Field(default=None, max_length=2000)
 
 
