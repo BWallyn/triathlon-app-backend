@@ -3,10 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.auth import require_token
+from app.auth import require_cron_secret, require_token
 from app.config import get_config
 from app.db import init_db
-from app.routers import activities, metrics, plan, readiness, settings, summary, wellness
+from app.routers import activities, garmin, metrics, plan, readiness, settings, summary, wellness
 
 
 @asynccontextmanager
@@ -29,5 +29,6 @@ def health():
     return {"status": "ok"}
 
 
-for r in (activities, metrics, plan, readiness, settings, summary, wellness):
+for r in (activities, garmin, metrics, plan, readiness, settings, summary, wellness):
     app.include_router(r.router, dependencies=[Depends(require_token)])
+    app.include_router(garmin.cron_router, dependencies=[Depends(require_cron_secret)])
