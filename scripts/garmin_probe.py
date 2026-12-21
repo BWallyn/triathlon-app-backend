@@ -1,14 +1,12 @@
-"""Sonde manuelle de la Personal API Garmin (aucune écriture en base).
+"""Sonde v2 : structure détaillée des données quotidiennes (aucune écriture en base).
 
-    python -m scripts.garmin_probe [YYYY-MM-DD]
+    uv run scripts/garmin_probe.py [YYYY-MM-DD]
 """
 
 from __future__ import annotations
 
-import io
 import json
 import sys
-import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -19,11 +17,17 @@ from app.integrations.garmin.errors import GarminError
 OUT = Path("data/garmin_probe")
 
 
-def describe(v) -> str:
+def describe(v, depth: int = 2) -> str:
     if isinstance(v, dict):
-        return "{" + ", ".join(f"{k}:{type(x).__name__}" for k, x in v.items()) + "}"
+        if depth == 0:
+            return "{…}"
+        return "{" + ", ".join(f"{k}:{describe(x, depth - 1)}" for k, x in v.items()) + "}"
     if isinstance(v, list):
-        return f"list[{len(v)}]" + (f" de {describe(v[0])}" if v else "")
+        return f"list[{len(v)}]" + (f" de {describe(v[0], depth)}" if v else "")
+    if isinstance(v, bool):
+        return "bool"
+    if isinstance(v, int):
+        return f"int({len(str(abs(v)))} chiffres)" if abs(v) > 10**8 else "int"
     return type(v).__name__
 
 
@@ -32,11 +36,10 @@ def probe(name: str, fn):
         data = fn()
     except GarminError as e:
         print(f"✗ {name}: {e}")
-        return None
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{name}.json").write_text(json.dumps(data, indent=2, ensure_ascii=False, default=str))
     print(f"✓ {name}: {describe(data)}")
-    return data
 
 
 def main() -> None:
@@ -44,25 +47,18 @@ def main() -> None:
     if not cfg.garmin_key:
         raise SystemExit("GARMIN_PERSONAL_API_KEY absente de l'environnement / .env")
     day = sys.argv[1] if len(sys.argv) > 1 else (date.today() - timedelta(days=1)).isoformat()
-    since = (date.today() - timedelta(days=30)).isoformat()
+    start = (date.fromisoformat(day) - timedelta(days=6)).isoformat()
 
     with GarminClient(cfg.garmin_key, cfg.garmin_api_base_url) as c:
-        probe("profile_settings", c.get_user_profile_settings)
-        acts = probe("activities", lambda: c.search_activities(limit=5, start_date=since, end_date=date.today()))
         probe("sleep", lambda: c.get_daily_sleep(day))
         probe("hrv", lambda: c.get_daily_hrv(day))
-
-        first = acts[0] if isinstance(acts, list) and acts else None
-        act_id = first.get("activityId") if isinstance(first, dict) else None
-        if act_id is None:
-            print("• Pas d'activityId trouvé : téléchargement non testé (regarde data/garmin_probe/activities.json).")
-            return
-        try:
-            blob = c.download_activity(act_id)
-            names = [f"{i.filename} ({i.file_size} o)" for i in zipfile.ZipFile(io.BytesIO(blob)).infolist()]
-            print(f"✓ download: ZIP de {len(blob)} o contenant {names}")
-        except (GarminError, zipfile.BadZipFile) as e:
-            print(f"✗ download: {type(e).__name__}: {e}")
+        probe("heart_rate", lambda: c.get_daily_heart_rate(day))
+        probe("body_battery", lambda: c.get_daily_body_battery(start, day))
+        probe("stress", lambda: c.get_daily_stress(start, day))
+        probe("steps", lambda: c.get_daily_steps(start, day))
+        probe("hrv_summaries", lambda: c.get_daily_hrv_summaries(start, day))
+        probe("sleep_summaries", lambda: c.get_daily_sleep_summaries(start, day))
+        probe("daily_summaries", lambda: c.get_daily_summaries(start, day))
 
 
 if __name__ == "__main__":

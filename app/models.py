@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -28,6 +28,7 @@ class Activity(Base):
     # Saisis par l'athlète
     rpe: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    garmin_activity_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, index=True, nullable=True)  # None = import manuel
 
 
 class Wellness(Base):
@@ -95,3 +96,74 @@ class PlannedWorkout(Base):
     day: Mapped[date] = mapped_column(Date, index=True)
     sport: Mapped[str] = mapped_column(String(16))  # swim | bike | run | other
     title: Mapped[str] = mapped_column(String(120))
+
+
+class SyncLog(Base):
+    """Historique des synchros Garmin. `lock_key` vaut "garmin" tant que la synchro tourne, NULL ensuite :
+    l'index unique empêche deux synchros simultanées (même entre instances serverless)."""
+
+    __tablename__ = "sync_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    trigger: Mapped[str] = mapped_column(String(16))  # manual | cron
+    status: Mapped[str] = mapped_column(String(16))  # running | ok | partial | error
+    lock_key: Mapped[str | None] = mapped_column(String(16), unique=True, index=True, nullable=True)
+    activities_added: Mapped[int] = mapped_column(Integer, default=0)
+    activities_linked: Mapped[int] = mapped_column(Integer, default=0)  # imports manuels rattachés à leur ID Garmin
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sleep_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    metric_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    daily_from: Mapped[date | None] = mapped_column(Date, nullable=True)  # plage quotidienne couverte par les synchros
+    daily_through: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class SleepNight(Base):
+    """Une nuit Garmin, indexée par le jour du réveil (calendarDate)."""
+
+    __tablename__ = "sleep"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    garmin_sleep_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    start_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # UTC
+    end_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # UTC
+    total_s: Mapped[int] = mapped_column(Integer)
+    deep_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    light_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rem_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    awake_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    nap_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    awake_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    avg_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_spo2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_respiration: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_stress: Mapped[float | None] = mapped_column(Float, nullable=True)
+    scores: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # sleepScores brut
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DailyMetric(Base):
+    """Métriques quotidiennes Garmin (hors calories). Les durées de stress sont en unité Garmin brute."""
+
+    __tablename__ = "daily_metrics"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    resting_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    min_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hrv_last_night: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hrv_weekly_avg: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hrv_5min_high: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hrv_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    stress_avg: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stress_high: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stress_medium: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stress_low: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stress_rest: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    step_goal: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bb_charged: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bb_drained: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)

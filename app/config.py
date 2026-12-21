@@ -24,6 +24,24 @@ class Config(BaseSettings):
         k = self.garmin_personal_api_key.get_secret_value().strip() if self.garmin_personal_api_key else ""
         return k or None
 
+    garmin_sync_budget_s: float = 25  # à régler sous la durée max de fonction de ton plan Vercel
+    garmin_key_expires_on: str | None = None  # "YYYY-MM-DD", optionnel : affiche un rappel dans l'app
+    cron_secret: SecretStr | None = None
+
+    @property
+    def cron_secret_value(self) -> str | None:
+        v = self.cron_secret.get_secret_value().strip() if self.cron_secret else ""
+        return v or None
+
+    @property
+    def garmin_key_expiry(self):
+        from datetime import date
+
+        try:
+            return date.fromisoformat(self.garmin_key_expires_on) if self.garmin_key_expires_on else None
+        except ValueError:
+            return None
+
 
 @lru_cache
 def get_config() -> Config:

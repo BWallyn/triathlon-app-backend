@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/cron/garmin-sync", "schedule": "0 7 * * *" }]
+}

@@ -99,3 +99,27 @@ class GarminClient:
 
     def get_daily_hrv(self, day: date | str) -> Any:
         return self.get_json(f"/hrv-service/hrv/{day}")
+
+    def get_daily_heart_rate(self, day: date | str) -> Any:
+        return self.get_json("/wellness-service/wellness/dailyHeartRate", {"date": str(day)})
+
+    def get_daily_body_battery(self, start: date | str, end: date | str) -> Any:
+        return self.get_json("/wellness-service/wellness/bodyBattery/reports/daily",
+                             {"startDate": str(start), "endDate": str(end)})
+
+    def get_daily_stress(self, start: date | str, end: date | str) -> Any:
+        return self.get_json(f"/usersummary-service/stats/stress/daily/{start}/{end}")
+
+    def get_daily_steps(self, start: date | str, end: date | str) -> Any:
+        return self.get_json(f"/usersummary-service/stats/steps/daily/{start}/{end}")
+
+    def get_daily_hrv_summaries(self, start: date | str, end: date | str) -> Any:
+        return self.get_json(f"/hrv-service/hrv/daily/{start}/{end}")
+
+    def get_daily_sleep_summaries(self, start: date | str, end: date | str) -> Any:
+        return self.get_json("/sleep-service/sleep/dailySleepSummariesByDate",
+                             {"startDate": str(start), "endDate": str(end)})
+
+    def get_daily_summaries(self, start: date | str, end: date | str) -> Any:
+        return self.get_json("/usersummary-service/v2/dailysummaries",
+                             {"startDate": str(start), "endDate": str(end)})
