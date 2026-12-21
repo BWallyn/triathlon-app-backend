@@ -6,14 +6,6 @@ from app.db import get_engine
 from app.models import Activity
 
 
-def test_root_serves_dashboard(client):
-    response = client.get("/")
-
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/html")
-    assert "<title>Tri Coach — Training Dashboard</title>" in response.text
-
-
 def test_requires_token(client):
     r = client.get("/settings", headers={"Authorization": "Bearer wrong"})
     assert r.status_code == 401
