@@ -167,3 +167,15 @@ class DailyMetric(Base):
     bb_charged: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bb_drained: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class WithingsToken(Base):
+    """Une seule ligne (id=1). Tokens chiffrés (Fernet)."""
+
+    __tablename__ = "withings_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    userid: Mapped[str] = mapped_column(String(32))
+    access_token: Mapped[str] = mapped_column(Text)
+    refresh_token: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
