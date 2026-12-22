@@ -1,7 +1,6 @@
 {
   "crons": [
         { "path": "/cron/garmin-sync", "schedule": "0 7 * * *" },
-        { "path": "/cron/garmin-sync", "schedule": "0 7 * * *" },
         { "path": "/cron/withings-sync", "schedule": "15 7 * * *" }
     ]
 }
