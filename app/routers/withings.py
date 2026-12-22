@@ -4,7 +4,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
@@ -60,6 +60,12 @@ def get_authorize_url():
     client_id, _, redirect_uri, box = _settings()
     state = box.encrypt(b"withings").decode()
     return {"url": withings.authorize_url(client_id, redirect_uri, state)}
+
+
+@public_router.head("/callback")
+def callback_check():
+    """Withings vérifie l'URL de retour avec une requête HEAD à l'enregistrement."""
+    return Response()
 
 
 @public_router.get("/callback", response_class=PlainTextResponse)
