@@ -42,4 +42,5 @@ def health():
 for r in (activities, garmin, metrics, plan, readiness, settings, summary, wellness, withings):
     app.include_router(r.router, dependencies=[Depends(require_token)])
 app.include_router(garmin.cron_router, dependencies=[Depends(require_cron_secret)])
+app.include_router(withings.cron_router, dependencies=[Depends(require_cron_secret)])
 app.include_router(withings.public_router)

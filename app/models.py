@@ -170,7 +170,7 @@ class DailyMetric(Base):
 
 
 class WithingsToken(Base):
-    """Une seule ligne (id=1). Tokens chiffrés (Fernet)."""
+    """Une seule ligne (id=1). Tokens chiffrés (Fernet) et état de la synchro."""
 
     __tablename__ = "withings_tokens"
 
@@ -179,3 +179,23 @@ class WithingsToken(Base):
     access_token: Mapped[str] = mapped_column(Text)
     refresh_token: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # UTC
+    last_added: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BodyMeasurement(Base):
+    """Une pesée Withings (id = grpid). Poids mesuré, composition estimée par impédance."""
+
+    __tablename__ = "body_measurements"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    day: Mapped[date] = mapped_column(Date, index=True)  # jour local
+    measured_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    weight_kg: Mapped[float] = mapped_column(Float)
+    fat_free_mass_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fat_ratio_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fat_mass_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    muscle_mass_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hydration_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bone_mass_kg: Mapped[float | None] = mapped_column(Float, nullable=True)

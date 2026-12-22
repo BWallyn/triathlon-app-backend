@@ -65,10 +65,11 @@ def decode_groups(groups: list[dict], tz: str) -> list[dict]:
     return sorted(out, key=lambda r: r["measured_at"])
 
 
-def get_measures(token: str, start_ts: int) -> list[dict]:
+def get_measures(token: str, **window: int) -> list[dict]:
+    """window : startdate=… (historique) ou lastupdate=… (incrémental)."""
     groups, offset, tz = [], None, "Europe/Paris"
     while True:
-        data = {"action": "getmeas", "category": 1, "startdate": start_ts,
+        data = {"action": "getmeas", "category": 1, **window,
                 "meastypes": ",".join(map(str, MEAS_TYPES))}
         if offset is not None:
             data["offset"] = offset
