@@ -14,6 +14,7 @@ dependencies = [
   "fitdecode>=0.10",
   "python-multipart>=0.0.9",
   "requests>=2.34.2",
+  "cryptography>=51.0.1",
 ]
 
 [project.optional-dependencies]

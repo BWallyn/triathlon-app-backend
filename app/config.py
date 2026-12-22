@@ -15,6 +15,12 @@ class Config(BaseSettings):
     garmin_personal_api_key: SecretStr | None = None
     garmin_api_base_url: str = "https://personal.connectapi.garmin.com"
 
+    # Withings (API publique, OAuth2)
+    withings_client_id: str | None = None
+    withings_client_secret: SecretStr | None = None
+    withings_redirect_uri: str | None = None
+    withings_token_key: SecretStr | None = None  # clé Fernet : chiffre les tokens en base
+
     @property
     def cors_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
