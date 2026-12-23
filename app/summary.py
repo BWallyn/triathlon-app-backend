@@ -37,12 +37,18 @@ def _trend(rows: list[Wellness], field: str, today: date) -> str | None:
     return txt
 
 
-def coach_summary(session: Session, days: int = 14) -> str:
-    today = date.today()
+def coach_summary(session: Session, days: int = 14, end_date: date | None = None) -> str:
+    today = end_date or date.today()
     s = get_settings(session)
     miss = missing_settings(s)
-    since = datetime.combine(today - timedelta(days=days), datetime.min.time())
-    acts = list(session.scalars(select(Activity).where(Activity.start_time >= since).order_by(Activity.start_time)))
+    start_day = today - timedelta(days=days) if end_date is None else today - timedelta(days=days - 1)
+    since = datetime.combine(start_day, datetime.min.time())
+    after = datetime.combine(today + timedelta(days=1), datetime.min.time())
+    acts = list(session.scalars(
+        select(Activity)
+        .where(Activity.start_time >= since, Activity.start_time < after)
+        .order_by(Activity.start_time)
+    ))
 
     lines = [f"RÉSUMÉ COACH — {today.isoformat()} — fenêtre : {days} jours", ""]
 
@@ -71,8 +77,9 @@ def coach_summary(session: Session, days: int = 14) -> str:
         if a.notes:
             lines.append(f"    note : {a.notes}")
 
+    weekly_source = acts if end_date is not None else session.scalars(select(Activity))
     weekly = metrics.weekly_volumes(
-        [(x.start_time.date(), x.sport, x.duration_s, x.distance_m) for x in session.scalars(select(Activity))],
+        [(x.start_time.date(), x.sport, x.duration_s, x.distance_m) for x in weekly_source],
         4,
         today,
     )
@@ -83,6 +90,8 @@ def coach_summary(session: Session, days: int = 14) -> str:
 
     lines += ["", "## Charge (ESTIMÉE)"]
     loads, skipped = daily_loads(session)
+    if end_date is not None:
+        loads = {day: load for day, load in loads.items() if start_day <= day <= today}
     if loads:
         series = metrics.build_pmc(loads, min(loads), today)
         last = series[-1]
@@ -95,7 +104,10 @@ def coach_summary(session: Session, days: int = 14) -> str:
         lines.append("- Non calculable (aucune charge disponible).")
     lines.append("- Méthodes : TSS puissance (home trainer, FTP) ; charge FC (TRIMP Banister sur FC moyenne, normalisée à la FC seuil) pour le reste. Les deux ne sont pas strictement comparables.")
 
-    wrows = list(session.scalars(select(Wellness).where(Wellness.day > today - timedelta(days=35))))
+    wellness_query = select(Wellness).where(Wellness.day > today - timedelta(days=35))
+    if end_date is not None:
+        wellness_query = select(Wellness).where(Wellness.day == today)
+    wrows = list(session.scalars(wellness_query))
     lines += ["", "## Récupération (saisie manuelle)"]
     any_w = False
     for field, label in (("hrv_ms", "VFC (ms)"), ("resting_hr", "FC repos (bpm)"), ("sleep_hours", "Sommeil (h)"), ("body_battery", "Body Battery")):

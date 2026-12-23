@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -8,5 +10,5 @@ router = APIRouter(prefix="/summary", tags=["summary"])
 
 
 @router.get("/coach")
-def coach(days: int = 14, session: Session = Depends(get_session)):
-    return {"text": coach_summary(session, max(1, min(days, 60)))}
+def coach(days: int = 14, end_date: date | None = None, session: Session = Depends(get_session)):
+    return {"text": coach_summary(session, max(1, min(days, 60)), end_date)}
