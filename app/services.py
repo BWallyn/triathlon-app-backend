@@ -29,7 +29,7 @@ def missing_settings(s: AthleteSettings) -> dict[str, list[str]]:
 def activity_load(a: Activity, s: AthleteSettings) -> tuple[float | None, str]:
     """(charge, méthode). Méthode : tss_power | hr | missing."""
     power = a.norm_power or a.avg_power
-    if power and s.ftp_w:
+    if a.sport == "bike" and power and s.ftp_w:
         return round(metrics.tss_power(a.duration_s, power, s.ftp_w), 1), "tss_power"
     if a.avg_hr and not missing_settings(s)["hr"]:
         hr_max = s.hr_max
