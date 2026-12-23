@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -36,6 +36,21 @@ def test_wellness_upsert_and_summary(client):
     assert "tss_power" in text and "ESTIMÉE" in text
     pmc = client.get("/metrics/pmc").json()
     assert pmc["series"][-1]["warmup"] is True
+
+
+def test_coach_summary_previous_day_excludes_today(client):
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    with Session(get_engine()) as s:
+        s.add(Activity(file_hash="yesterday", start_time=datetime.combine(yesterday, datetime.min.time()).replace(tzinfo=UTC),
+                       sport="run", indoor=False, duration_s=1800))
+        s.add(Activity(file_hash="today", start_time=datetime.combine(today, datetime.min.time()).replace(tzinfo=UTC),
+                       sport="bike", indoor=True, duration_s=3600))
+        s.commit()
+
+    text = client.get("/summary/coach", params={"days": 1, "end_date": yesterday.isoformat()}).json()["text"]
+    assert "Course" in text
+    assert "Vélo" not in text
 
 
 def test_wellness_subjective_scores(client):
