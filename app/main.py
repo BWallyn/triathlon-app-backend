@@ -11,6 +11,7 @@ from app.routers import (
     activities,
     garmin,
     metrics,
+    nutrition_batch,
     nutrition_foods,
     plan,
     readiness,
@@ -42,7 +43,7 @@ def health():
     return {"status": "ok"}
 
 
-for r in (activities, garmin, metrics, plan, readiness, settings, summary, wellness, withings, nutrition_foods):
+for r in (activities, garmin, metrics, plan, readiness, settings, summary, wellness, withings, nutrition_foods, nutrition_batch):
     app.include_router(r.router, dependencies=[Depends(require_token)])
 app.include_router(garmin.cron_router, dependencies=[Depends(require_cron_secret)])
 app.include_router(withings.cron_router, dependencies=[Depends(require_cron_secret)])
