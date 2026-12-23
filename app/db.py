@@ -40,19 +40,11 @@ def get_engine():
     global _engine, _SessionLocal
     if _engine is None:
         url = get_config().database_url
-        # Neon donne "postgresql://..." ; le driver psycopg 3 veut "postgresql+psycopg://..."
-        if url.startswith("postgres://"):
-            url = url.replace("postgres://", "postgresql://", 1)
-        if url.startswith("postgresql://"):
-            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-
+        url = normalize_url(url)
         if url.startswith("sqlite"):
             if ":memory:" not in url:
                 Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-            kwargs = {"connect_args": {"check_same_thread": False}}  # SQLite uniquement
-        else:
-            kwargs = {"pool_pre_ping": True, "pool_recycle": 300}  # Postgres / Neon
-        _engine = create_engine(url, **kwargs)
+        _engine = create_engine(url, **engine_kwargs(url))
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
 
