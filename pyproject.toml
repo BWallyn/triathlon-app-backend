@@ -14,7 +14,7 @@ dependencies = [
   "python-multipart>=0.0.9",
   "requests>=2.34.2",
   "cryptography>=51.0.1",
-  "psycopg>=3.3.10",
+  "psycopg[binary]>=3.3.10",
 ]
 
 [project.optional-dependencies]
