@@ -4,6 +4,7 @@ from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, JSON
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.nutrition.models import FoodItem  # noqa: F401  (table connue d'Alembic)
 
 
 class Activity(Base):

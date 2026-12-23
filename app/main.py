@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -10,6 +11,7 @@ from app.routers import (
     activities,
     garmin,
     metrics,
+    nutrition_foods,
     plan,
     readiness,
     settings,
@@ -21,7 +23,8 @@ from app.routers import (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
+    if os.getenv("VERCEL_ENV") != "preview":  # une preview ne migre jamais la base
+        init_db()
     yield
 
 
@@ -39,7 +42,7 @@ def health():
     return {"status": "ok"}
 
 
-for r in (activities, garmin, metrics, plan, readiness, settings, summary, wellness, withings):
+for r in (activities, garmin, metrics, plan, readiness, settings, summary, wellness, withings, nutrition_foods):
     app.include_router(r.router, dependencies=[Depends(require_token)])
 app.include_router(garmin.cron_router, dependencies=[Depends(require_cron_secret)])
 app.include_router(withings.cron_router, dependencies=[Depends(require_cron_secret)])
