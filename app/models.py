@@ -1,10 +1,16 @@
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, JSON, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, Date, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
-from app.nutrition.models import FoodItem  # noqa: F401  (table connue d'Alembic)
+from app.nutrition.models import (
+    BatchConsumption,
+    BatchPreparation,
+    FoodItem,  # noqa: F401  (table connue d'Alembic)
+    Recipe,
+    RecipeIngredient,
+)
 
 
 class Activity(Base):
