@@ -1,3 +1,4 @@
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -68,11 +69,20 @@ async def upload(files: list[UploadFile], session: Session = Depends(get_session
 
 @router.get("")
 def list_activities(
-    limit: int = 50, offset: int = 0, sport: str | None = None, session: Session = Depends(get_session)
+    limit: int = 50,
+    offset: int = 0,
+    sport: str | None = None,
+    from_day: date | None = None,
+    to_day: date | None = None,
+    session: Session = Depends(get_session),
 ):
     q = select(Activity).order_by(Activity.start_time.desc()).limit(min(limit, 200)).offset(offset)
     if sport:
         q = q.where(Activity.sport == sport)
+    if from_day:
+        q = q.where(Activity.start_time >= datetime.combine(from_day, time.min))
+    if to_day:
+        q = q.where(Activity.start_time < datetime.combine(to_day + timedelta(days=1), time.min))
     s = get_settings(session)
     return [serialize(a, s) for a in session.scalars(q)]
 

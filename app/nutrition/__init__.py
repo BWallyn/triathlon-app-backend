@@ -1,0 +1,1 @@
+from app.nutrition import meal_models  # noqa: F401  (registers the meals table for Alembic)
