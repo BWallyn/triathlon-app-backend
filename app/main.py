@@ -7,13 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import require_cron_secret, require_token
 from app.config import get_config
 from app.db import init_db
+from app.routers.nutrition import nutrition_meals
 from app.routers import (
     activities,
     garmin,
     metrics,
     nutrition_batch,
     nutrition_foods,
-    nutrition_meals,
     plan,
     readiness,
     settings,
