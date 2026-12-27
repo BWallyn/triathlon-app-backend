@@ -5,11 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 from app.nutrition.models import (
-    BatchConsumption,
-    BatchPreparation,
     FoodItem,  # noqa: F401  (table connue d'Alembic)
-    Recipe,
-    RecipeIngredient,
 )
 
 
@@ -32,6 +28,8 @@ class Activity(Base):
     # Découplage cardiaque (%), 1re vs 2e moitié ; None si séance trop courte / données absentes
     decoupling_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     decoupling_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)  # power | speed
+    # Plus long plateau de FC identique (s) : capteur suspect ; None = rien détecté ou non analysé
+    hr_frozen_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Saisis par l'athlète
     rpe: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
