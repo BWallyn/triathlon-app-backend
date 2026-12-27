@@ -12,8 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import metrics
-from app.models import Activity, Wellness
+from app.models import Activity, BodyMeasurement, Phase, PlannedWorkout, Race, Wellness
 from app.routers.activities import serialize
+from app.routers.readiness import get_readiness
 from app.services import daily_loads, get_settings, missing_settings
 
 SPORT_FR = {"swim": "Natation", "bike": "Vélo", "run": "Course", "other": "Autre"}
@@ -37,6 +38,99 @@ def _trend(rows: list[Wellness], field: str, today: date) -> str | None:
     return txt
 
 
+DAILY_DAYS = 7
+SCORES = (("motivation", "motivation"), ("soreness", "courbatures"), ("sleep_quality", "qualité sommeil"),
+          ("fatigue", "fatigue"), ("stress", "stress"))
+ZONE_FR = {"key": "séance clé possible", "maintain": "maintien", "easy": "facile"}
+
+
+def _pace(a: Activity) -> str | None:
+    """Allure ou vitesse moyenne sur la durée chronométrée."""
+    if not a.distance_m or not a.duration_s:
+        return None
+    if a.sport == "bike":
+        return f"{a.distance_m / a.duration_s * 3.6:.1f} km/h"
+    unit, label = {"run": (1000, "/km"), "swim": (100, "/100 m")}.get(a.sport, (None, None))
+    if unit is None:
+        return None
+    seconds = round(a.duration_s / a.distance_m * unit)
+    return f"{seconds // 60}:{seconds % 60:02d}{label}"
+
+
+def _daily_lines(session: Session, last_day: date) -> list[str]:
+    first = last_day - timedelta(days=DAILY_DAYS - 1)
+    rows = {w.day: w for w in session.scalars(
+        select(Wellness).where(Wellness.day >= first, Wellness.day <= last_day))}
+    back = min((date.today() - first).days + 1, 90)  # get_readiness compte à partir d'aujourd'hui
+    readiness = {r["day"]: r for r in get_readiness(days=back, session=session)["series"]}
+
+    lines = ["", f"## Jour par jour ({DAILY_DAYS} jours ; scores de 1 à 5)",
+             "5 = bon pour motivation et qualité sommeil ; 5 = mauvais pour courbatures, fatigue et stress."]
+    for i in range(DAILY_DAYS):
+        day = first + timedelta(days=i)
+        w, parts = rows.get(day), []
+        if w:
+            for field, label, unit in (("hrv_ms", "VFC", " ms"), ("resting_hr", "FC repos", ""),
+                                       ("sleep_hours", "sommeil", " h"), ("body_battery", "Body Battery", "")):
+                if (v := getattr(w, field)) is not None:
+                    parts.append(f"{label} {v:g}{unit}")
+            parts += [f"{label} {v}" for field, label in SCORES if (v := getattr(w, field)) is not None]
+        r = readiness.get(day.isoformat())
+        if r and r["score"] is not None:
+            parts.append(f"readiness ~{r['score']} ({ZONE_FR[r['zone']]})")
+        lines.append(f"- {day:%a %d/%m} : " + (" | ".join(parts) or "aucune donnée"))
+        if w and w.notes:
+            lines.append(f"    note : {w.notes}")
+    return lines
+
+
+def _plan_lines(session: Session, ref: date) -> list[str]:
+    lines = ["", "## Plan"]
+    phases = session.scalars(select(Phase).where(Phase.start_day <= ref, Phase.end_day >= ref)
+                             .order_by(Phase.start_day))
+    names = [f"{p.name} ({p.start_day} → {p.end_day})" for p in phases]
+    lines.append("- Phase en cours : " + (", ".join(names) or "aucune saisie"))
+    races = list(session.scalars(select(Race).where(Race.race_date >= ref).order_by(Race.race_date)))
+    for r in races:
+        extra = (f", {r.distance}" if r.distance else "") + (", objectif principal" if r.is_main else "")
+        lines.append(f"- Course : {r.name} le {r.race_date} (J-{(r.race_date - ref).days}{extra})")
+    if not races:
+        lines.append("- Aucune course à venir saisie.")
+    workouts = list(session.scalars(
+        select(PlannedWorkout)
+        .where(PlannedWorkout.day > ref - timedelta(days=DAILY_DAYS),
+               PlannedWorkout.day <= ref + timedelta(days=7))
+        .order_by(PlannedWorkout.day, PlannedWorkout.id)))
+    lines += ["", "## Séances prévues (7 derniers jours et 7 suivants)"]
+    lines += [f"- {w.day:%a %d/%m} | {SPORT_FR[w.sport]} | {w.title}" for w in workouts] or ["- Aucune saisie."]
+    return lines
+
+
+def _weight_lines(session: Session, ref: date) -> list[str]:
+    rows = session.scalars(select(BodyMeasurement).where(
+        BodyMeasurement.day > ref - timedelta(days=35), BodyMeasurement.day <= ref
+    ).order_by(BodyMeasurement.measured_at))
+    first: dict[date, BodyMeasurement] = {}
+    for m in rows:
+        first.setdefault(m.day, m)  # première pesée du jour, comme dans l'app
+    lines = ["", "## Poids (Withings : poids mesuré, masse grasse estimée)"]
+    if not first:
+        return lines + ["- Aucune pesée sur 35 jours."]
+    cut = ref - timedelta(days=7)
+    for field, label, unit in (("weight_kg", "Poids", "kg"), ("fat_ratio_pct", "Masse grasse", "%")):
+        values = {d: v for d, m in first.items() if (v := getattr(m, field)) is not None}
+        if not values:
+            continue
+        day = max(values)
+        txt = f"- {label} : dernier {values[day]:.1f} {unit} ({day:%d/%m})"
+        for name, group in (("7 j", [v for d, v in values.items() if d > cut]),
+                            ("28 j précédents", [v for d, v in values.items() if d <= cut])):
+            if group:
+                txt += f" | {name} : {fmean(group):.1f} (n={len(group)})"
+        lines.append(txt)
+    return lines
+
+
 def coach_summary(session: Session, days: int = 14, end_date: date | None = None) -> str:
     today = end_date or date.today()
     s = get_settings(session)
@@ -52,7 +146,7 @@ def coach_summary(session: Session, days: int = 14, end_date: date | None = None
 
     lines = [f"RÉSUMÉ COACH — {today.isoformat()} — fenêtre : {days} jours", ""]
 
-    lines.append("## Séances (durée/distance/FC/puissance/découplage = mesurés ; charge = estimée)")
+    lines.append("## Séances (durée/distance/FC/puissance/découplage = mesurés ; allure sur durée chronométrée ; charge = estimée)")
     if not acts:
         lines.append("Aucune séance importée sur la période.")
     for a in acts:
@@ -64,6 +158,8 @@ def coach_summary(session: Session, days: int = 14, end_date: date | None = None
         ]
         if a.distance_m:
             parts.append(f"{a.distance_m / 1000:.1f} km")
+        if pace := _pace(a):
+            parts.append(pace)
         if a.avg_hr:
             parts.append(f"FC moy {a.avg_hr:.0f}" + (f"/max {a.max_hr:.0f}" if a.max_hr else ""))
         if a.avg_power:
@@ -118,6 +214,10 @@ def coach_summary(session: Session, days: int = 14, end_date: date | None = None
             lines.append(f"- {label} — {t}")
     if not any_w:
         lines.append("- Aucune saisie sur les 7 derniers jours.")
+
+    lines += _daily_lines(session, recovery_day)
+    lines += _plan_lines(session, recovery_day)
+    lines += _weight_lines(session, recovery_day)
 
     lines += ["", "## Données manquantes"]
     gaps = []
