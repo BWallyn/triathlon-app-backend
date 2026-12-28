@@ -11,6 +11,11 @@ from statistics import fmean
 import fitdecode
 
 MIN_DECOUPLING_S = 40 * 60
+MIN_NP_S = 20 * 60  # la puissance normalisée n'a pas de sens sur une séance très courte
+NP_WINDOW_S = 30
+NP_MAX_GAP_S = 10  # au-delà : pause, on ne comble pas
+FROZEN_HR_S = 120  # heuristique : FC strictement identique pendant 2 min = suspecte
+FROZEN_MAX_GAP_S = 30
 
 SPORT_MAP = {
     "running": "run",
@@ -37,6 +42,7 @@ class ParsedActivity:
     norm_power: float | None
     decoupling_pct: float | None
     decoupling_basis: str | None
+    hr_frozen_s: int | None = None
 
 
 def _num(v) -> float | None:
@@ -72,6 +78,53 @@ def decoupling(records: list[dict], duration_s: float) -> tuple[float | None, st
     return None, None
 
 
+def normalized_power(records: list[dict]) -> float | None:
+    """NP : moyenne glissante 30 s de la puissance (1 Hz, zéros inclus), puissance 4, moyenne, racine 4e.
+    Une pause (trou > NP_MAX_GAP_S) repart sur une nouvelle fenêtre."""
+    segments: list[list[float]] = []
+    prev_t = prev_p = None
+    for r in records:
+        t, p = r.get("timestamp"), _num(r.get("power"))
+        if t is None or p is None:
+            continue
+        gap = None if prev_t is None else int((t - prev_t).total_seconds())
+        if gap is None or gap > NP_MAX_GAP_S:
+            segments.append([p])
+        elif gap > 0:
+            segments[-1].extend([prev_p] * (gap - 1) + [p])
+        else:
+            continue
+        prev_t, prev_p = t, p
+    if sum(len(s) for s in segments) < MIN_NP_S:
+        return None
+    fourth: list[float] = []
+    for seg in segments:
+        if len(seg) < NP_WINDOW_S:
+            continue
+        total = sum(seg[:NP_WINDOW_S])
+        fourth.append((total / NP_WINDOW_S) ** 4)
+        for i in range(NP_WINDOW_S, len(seg)):
+            total += seg[i] - seg[i - NP_WINDOW_S]
+            fourth.append((total / NP_WINDOW_S) ** 4)
+    return round(fmean(fourth) ** 0.25, 1) if fourth else None
+
+
+def frozen_hr(records: list[dict]) -> int | None:
+    """Durée (s) du plus long plateau de FC strictement identique, si >= FROZEN_HR_S."""
+    longest = 0
+    start = prev_t = value = None
+    for r in records:
+        t, hr = r.get("timestamp"), _num(r.get("heart_rate"))
+        if t is None or not hr:
+            start = prev_t = value = None
+            continue
+        if value != hr or (t - prev_t).total_seconds() > FROZEN_MAX_GAP_S:
+            start, value = t, hr
+        prev_t = t
+        longest = max(longest, int((t - start).total_seconds()))
+    return longest if longest >= FROZEN_HR_S else None
+
+
 def summarize(file_bytes: bytes, frames: list[tuple[str, dict]]) -> list[ParsedActivity]:
     sessions = [f for n, f in frames if n == "session"]
     records = [f for n, f in frames if n == "record"]
@@ -89,11 +142,15 @@ def summarize(file_bytes: bytes, frames: list[tuple[str, dict]]) -> list[ParsedA
         sub = s.get("sub_sport")
         sub = str(sub) if sub and str(sub) != "generic" else None
         dec, basis = decoupling(recs, duration)
+        sport = SPORT_MAP.get(sport_raw, "other")
+        norm = _num(s.get("normalized_power"))
+        if norm is None and sport == "bike":
+            norm = normalized_power(recs)
         out.append(
             ParsedActivity(
                 file_hash=hashlib.sha256(file_bytes + f"#{i}".encode()).hexdigest(),
                 start_time=start,
-                sport=SPORT_MAP.get(sport_raw, "other"),
+                sport=sport,
                 sub_sport=sub,
                 indoor=sub in INDOOR_SUB,
                 duration_s=duration,
@@ -102,9 +159,10 @@ def summarize(file_bytes: bytes, frames: list[tuple[str, dict]]) -> list[ParsedA
                 avg_hr=_num(s.get("avg_heart_rate")),
                 max_hr=_num(s.get("max_heart_rate")),
                 avg_power=_num(s.get("avg_power")),
-                norm_power=_num(s.get("normalized_power")),
+                norm_power=norm,
                 decoupling_pct=dec,
                 decoupling_basis=basis,
+                hr_frozen_s=frozen_hr(recs),
             )
         )
     return out

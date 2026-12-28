@@ -169,6 +169,9 @@ def coach_summary(session: Session, days: int = 14, end_date: date | None = None
         if a.rpe:
             parts.append(f"RPE {a.rpe}/10")
         parts.append(f"charge ~{d['load']} ({d['load_method']})" if d["load"] is not None else "charge : non calculable")
+        if a.hr_frozen_s:
+            parts.append(f"⚠ FC suspecte : identique pendant {a.hr_frozen_s // 60} min {a.hr_frozen_s % 60:02d}"
+                         " (charge et découplage à vérifier)")
         lines.append("- " + " | ".join(parts))
         if a.notes:
             lines.append(f"    note : {a.notes}")
