@@ -69,3 +69,105 @@ def test_planned_workouts_crud_and_filter(client):
     for w in (a.json(), b, c):
         assert client.delete(f"/plan/workouts/{w['id']}").status_code == 204
     assert client.delete(f"/plan/workouts/{c['id']}").status_code == 404
+
+
+def test_planned_workout_extended_fields_and_update(client):
+    phase = client.post(
+        "/plan/phases",
+        json={
+            "name": "Base",
+            "start_day": "2027-01-01",
+            "end_day": "2027-03-31",
+        },
+    ).json()
+
+    payload = {
+        "day": "2027-02-03",
+        "sport": "bike",
+        "title": "Sortie endurance",
+        "description": "Rester souple, cadence régulière.",
+        "target_duration_min": 120,
+        "target_distance_m": 60000,
+        "intensity": "endurance",
+        "objective": "Développer l'endurance aérobie",
+        "priority": "key",
+        "source": "coach",
+        "status": "planned",
+        "phase_id": phase["id"],
+    }
+
+    created = client.post("/plan/workouts", json=payload)
+    assert created.status_code == 201
+
+    workout = created.json()
+    assert workout["target_duration_min"] == 120
+    assert workout["target_distance_m"] == 60000
+    assert workout["priority"] == "key"
+    assert workout["source"] == "coach"
+    assert workout["phase_id"] == phase["id"]
+
+    updated_payload = {
+        **payload,
+        "title": "Sortie endurance modifiée",
+        "target_duration_min": 150,
+        "status": "cancelled",
+    }
+
+    updated = client.put(
+        f"/plan/workouts/{workout['id']}",
+        json=updated_payload,
+    )
+
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Sortie endurance modifiée"
+    assert updated.json()["target_duration_min"] == 150
+    assert updated.json()["status"] == "cancelled"
+
+    client.delete(f"/plan/workouts/{workout['id']}")
+    client.delete(f"/plan/phases/{phase['id']}")
+
+
+def test_planned_workout_validation(client):
+    base = {
+        "day": "2027-02-03",
+        "sport": "run",
+        "title": "Footing",
+    }
+
+    assert client.post(
+        "/plan/workouts",
+        json={**base, "target_duration_min": -10},
+    ).status_code == 422
+
+    assert client.post(
+        "/plan/workouts",
+        json={**base, "intensity": "impossible"},
+    ).status_code == 422
+
+    assert client.post(
+        "/plan/workouts",
+        json={**base, "source": "unknown"},
+    ).status_code == 422
+
+    assert client.post(
+        "/plan/workouts",
+        json={**base, "phase_id": 999999},
+    ).status_code == 404
+
+
+def test_planned_workout_old_payload_remains_compatible(client):
+    response = client.post(
+        "/plan/workouts",
+        json={
+            "day": "2027-02-03",
+            "sport": "run",
+            "title": "Footing facile",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["priority"] == "normal"
+    assert response.json()["source"] == "personal"
+    assert response.json()["status"] == "planned"
+
+    client.delete(f"/plan/workouts/{response.json()['id']}")
