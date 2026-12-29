@@ -4,6 +4,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -245,6 +247,25 @@ class WorkoutActivityMatch(Base):
     """Lien validé entre une séance planifiée et une activité réalisée."""
 
     __tablename__ = "workout_activity_matches"
+    __table_args__ = (
+        UniqueConstraint(
+            "planned_workout_id",
+            "activity_id",
+            name="uq_workout_activity_pair",
+        ),
+        CheckConstraint(
+            "method IN ('automatic', 'manual')",
+            name="ck_workout_match_method",
+        ),
+        CheckConstraint(
+            "status IN ('confirmed', 'rejected')",
+            name="ck_workout_match_status",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0 AND confidence <= 1)",
+            name="ck_workout_match_confidence",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     planned_workout_id: Mapped[int] = mapped_column(
