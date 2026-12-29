@@ -1,6 +1,17 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, Date, DateTime, Float, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -93,14 +104,38 @@ class Phase(Base):
 
 
 class PlannedWorkout(Base):
-    """Une séance prévue : jour, sport et titre libre."""
+    """Une séance planifiée, avec ses objectifs et son origine."""
 
     __tablename__ = "planned_workouts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     day: Mapped[date] = mapped_column(Date, index=True)
-    sport: Mapped[str] = mapped_column(String(16))  # swim | bike | run | other
+    sport: Mapped[str] = mapped_column(String(16))
     title: Mapped[str] = mapped_column(String(120))
+
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    target_distance_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    intensity: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    objective: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    priority: Mapped[str] = mapped_column(
+        String(16), default="normal", server_default="normal"
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="personal", server_default="personal"
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), default="planned", server_default="planned"
+    )
+
+    phase_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("phases.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
 
 class SyncLog(Base):

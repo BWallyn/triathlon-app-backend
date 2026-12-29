@@ -1,4 +1,5 @@
-"""Plan de course : courses et phases de préparation (saisies par l'athlète)."""
+
+"""Plan de course : courses, phases et séances planifiées."""
 
 from datetime import date
 from typing import Annotated, Literal
@@ -71,9 +72,13 @@ def _get(session: Session, model, item_id: int, label: str):
 
 # --- Courses -----------------------------------------------------------------------------
 
+
 @router.get("/races")
 def list_races(session: Session = Depends(get_session)):
-    return [_race(r) for r in session.scalars(select(Race).order_by(Race.race_date, Race.id))]
+    return [
+        _race(r)
+        for r in session.scalars(select(Race).order_by(Race.race_date, Race.id))
+    ]
 
 
 @router.post("/races", status_code=201)
@@ -89,7 +94,7 @@ def create_race(body: RaceIn, session: Session = Depends(get_session)):
 
 @router.put("/races/{race_id}")
 def update_race(race_id: int, body: RaceIn, session: Session = Depends(get_session)):
-    """Remplace tous les champs de la course (is_main absent = secondaire)."""
+    """Remplace tous les champs de la course."""
     r = _get(session, Race, race_id, "Course")
     for k, v in body.model_dump().items():
         setattr(r, k, v)
@@ -102,7 +107,6 @@ def update_race(race_id: int, body: RaceIn, session: Session = Depends(get_sessi
 
 @router.post("/races/{race_id}/main")
 def set_main_race(race_id: int, session: Session = Depends(get_session)):
-    """Désigne cette course comme principale (les autres deviennent secondaires)."""
     r = _get(session, Race, race_id, "Course")
     _make_main(session, r)
     session.commit()
@@ -117,9 +121,13 @@ def delete_race(race_id: int, session: Session = Depends(get_session)):
 
 # --- Phases ------------------------------------------------------------------------------
 
+
 @router.get("/phases")
 def list_phases(session: Session = Depends(get_session)):
-    return [_phase(p) for p in session.scalars(select(Phase).order_by(Phase.start_day, Phase.id))]
+    return [
+        _phase(p)
+        for p in session.scalars(select(Phase).order_by(Phase.start_day, Phase.id))
+    ]
 
 
 @router.post("/phases", status_code=201)
@@ -132,7 +140,6 @@ def create_phase(body: PhaseIn, session: Session = Depends(get_session)):
 
 @router.put("/phases/{phase_id}")
 def update_phase(phase_id: int, body: PhaseIn, session: Session = Depends(get_session)):
-    """Remplace tous les champs de la phase."""
     p = _get(session, Phase, phase_id, "Phase")
     for k, v in body.model_dump().items():
         setattr(p, k, v)
@@ -148,20 +155,69 @@ def delete_phase(phase_id: int, session: Session = Depends(get_session)):
 
 # --- Séances prévues ---------------------------------------------------------------------
 
+
+SportType = Literal["swim", "bike", "run", "other"]
+IntensityType = Literal[
+    "recovery", "easy", "endurance", "tempo", "threshold", "interval", "race"
+]
+PriorityType = Literal["key", "normal", "optional"]
+SourceType = Literal["coach", "club", "personal"]
+StatusType = Literal["planned", "cancelled"]
+
+
 class PlannedWorkoutIn(BaseModel):
     day: date
-    sport: Literal["swim", "bike", "run", "other"]
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    sport: SportType
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+    ]
+
+    description: str | None = Field(default=None, max_length=4000)
+    target_duration_min: int | None = Field(default=None, gt=0, le=1440)
+    target_distance_m: float | None = Field(default=None, gt=0, le=500000)
+
+    intensity: IntensityType | None = None
+    objective: str | None = Field(default=None, max_length=200)
+
+    priority: PriorityType = "normal"
+    source: SourceType = "personal"
+    status: StatusType = "planned"
+
+    phase_id: int | None = Field(default=None, gt=0)
 
 
 def _workout(w: PlannedWorkout) -> dict:
-    return {"id": w.id, "day": w.day.isoformat(), "sport": w.sport, "title": w.title}
+    return {
+        "id": w.id,
+        "day": w.day.isoformat(),
+        "sport": w.sport,
+        "title": w.title,
+        "description": w.description,
+        "target_duration_min": w.target_duration_min,
+        "target_distance_m": w.target_distance_m,
+        "intensity": w.intensity,
+        "objective": w.objective,
+        "priority": w.priority,
+        "source": w.source,
+        "status": w.status,
+        "phase_id": w.phase_id,
+    }
+
+
+def _validate_phase(session: Session, phase_id: int | None) -> None:
+    if phase_id is not None and session.get(Phase, phase_id) is None:
+        raise HTTPException(404, "Phase introuvable")
 
 
 @router.get("/workouts")
 def list_workouts(
-    from_day: date | None = None, to_day: date | None = None, session: Session = Depends(get_session)
+    from_day: date | None = None,
+    to_day: date | None = None,
+    session: Session = Depends(get_session),
 ):
+    if from_day and to_day and to_day < from_day:
+        raise HTTPException(422, "to_day doit être postérieur ou égal à from_day")
+
     q = select(PlannedWorkout).order_by(PlannedWorkout.day, PlannedWorkout.id)
     if from_day:
         q = q.where(PlannedWorkout.day >= from_day)
@@ -172,9 +228,29 @@ def list_workouts(
 
 @router.post("/workouts", status_code=201)
 def create_workout(body: PlannedWorkoutIn, session: Session = Depends(get_session)):
+    _validate_phase(session, body.phase_id)
     w = PlannedWorkout(**body.model_dump())
     session.add(w)
     session.commit()
+    session.refresh(w)
+    return _workout(w)
+
+
+@router.put("/workouts/{workout_id}")
+def update_workout(
+    workout_id: int,
+    body: PlannedWorkoutIn,
+    session: Session = Depends(get_session),
+):
+    """Remplace tous les champs modifiables de la séance."""
+    w = _get(session, PlannedWorkout, workout_id, "Séance prévue")
+    _validate_phase(session, body.phase_id)
+
+    for key, value in body.model_dump().items():
+        setattr(w, key, value)
+
+    session.commit()
+    session.refresh(w)
     return _workout(w)
 
 
