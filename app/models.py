@@ -4,6 +4,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -239,3 +241,51 @@ class BodyMeasurement(Base):
     muscle_mass_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     hydration_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     bone_mass_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class WorkoutActivityMatch(Base):
+    """Lien validé entre une séance planifiée et une activité réalisée."""
+
+    __tablename__ = "workout_activity_matches"
+    __table_args__ = (
+        UniqueConstraint(
+            "planned_workout_id",
+            "activity_id",
+            name="uq_workout_activity_pair",
+        ),
+        CheckConstraint(
+            "method IN ('automatic', 'manual')",
+            name="ck_workout_match_method",
+        ),
+        CheckConstraint(
+            "status IN ('confirmed', 'rejected')",
+            name="ck_workout_match_status",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0 AND confidence <= 1)",
+            name="ck_workout_match_confidence",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    planned_workout_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("planned_workouts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    activity_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("activities.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    method: Mapped[str] = mapped_column(String(16), nullable=False)  # automatic | manual
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="confirmed", server_default="confirmed"
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
