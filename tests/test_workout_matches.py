@@ -2,10 +2,29 @@
 from datetime import date, datetime, time, timedelta
 from uuid import uuid4
 
+import pytest
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.db import get_engine
-from app.models import Activity
+from app.models import Activity, PlannedWorkout, WorkoutActivityMatch
+
+
+@pytest.fixture(autouse=True)
+def clean_workout_match_data(client):
+    with Session(get_engine()) as session:
+        session.execute(delete(WorkoutActivityMatch))
+        session.execute(delete(Activity))
+        session.execute(delete(PlannedWorkout))
+        session.commit()
+
+    yield
+
+    with Session(get_engine()) as session:
+        session.execute(delete(WorkoutActivityMatch))
+        session.execute(delete(Activity))
+        session.execute(delete(PlannedWorkout))
+        session.commit()
 
 
 def _new_day() -> date:
@@ -297,3 +316,164 @@ def test_cannot_confirm_cancelled_workout(client):
 
     response = _confirm(client, workout["id"], activity_id)
     assert response.status_code == 409
+
+
+def test_audit_reports_unmatched_activity_and_past_workout(client):
+    day = date.today() - timedelta(days=3)
+
+    workout = _create_workout(
+        client,
+        day,
+        sport="bike",
+        title="Vélo endurance",
+        target_duration_min=60,
+    )
+    activity_id = _create_activity(day, sport="bike", duration_s=3600)
+
+    response = client.get(
+        "/plan/matches/audit",
+        params={
+            "from_day": day.isoformat(),
+            "to_day": day.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["summary"]["unmatched_activities"] == 1
+    assert data["summary"]["past_workouts_without_activity"] == 1
+    assert data["summary"]["cancelled_workouts"] == 0
+
+    assert data["unmatched_activities"][0]["id"] == activity_id
+    assert data["past_workouts_without_activity"][0]["id"] == workout["id"]
+
+
+def test_audit_does_not_report_confirmed_match_as_unmatched(client):
+    day = date.today() - timedelta(days=3)
+    workout = _create_workout(client, day)
+    activity_id = _create_activity(day)
+
+    assert _confirm(client, workout["id"], activity_id).status_code == 201
+
+    response = client.get(
+        "/plan/matches/audit",
+        params={
+            "from_day": day.isoformat(),
+            "to_day": day.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["summary"]["unmatched_activities"] == 0
+    assert data["summary"]["past_workouts_without_activity"] == 0
+
+
+def test_audit_excludes_future_workouts_from_past_workout_alerts(client):
+    day = date.today() + timedelta(days=3)
+    workout = _create_workout(client, day)
+
+    response = client.get(
+        "/plan/matches/audit",
+        params={
+            "from_day": day.isoformat(),
+            "to_day": day.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["summary"]["past_workouts_without_activity"] == 0
+    assert data["summary"]["unmatched_activities"] == 0
+    assert workout["id"] not in [
+        item["id"] for item in data["past_workouts_without_activity"]
+    ]
+
+
+def test_comparison_returns_duration_and_distance_deltas(client):
+    day = _new_day()
+    workout = _create_workout(
+        client,
+        day,
+        sport="bike",
+        target_duration_min=60,
+        target_distance_m=30000,
+    )
+    activity_id = _create_activity(
+        day,
+        sport="bike",
+        duration_s=3900,
+    )
+
+    assert _confirm(client, workout["id"], activity_id).status_code == 201
+
+    response = client.get(
+        "/plan/matches/comparison",
+        params={
+            "from_day": day.isoformat(),
+            "to_day": day.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert len(data) == 1
+    comparison = data[0]["comparison"]
+
+    assert comparison["duration"]["target_s"] == 3600
+    assert comparison["duration"]["actual_s"] == 3900
+    assert comparison["duration"]["delta_s"] == 300
+    assert comparison["duration"]["delta_pct"] == 8.3
+
+    assert comparison["distance"]["target_m"] == 30000
+    assert comparison["distance"]["actual_m"] == 30000
+    assert comparison["distance"]["delta_m"] == 0
+    assert comparison["distance"]["delta_pct"] == 0
+
+    assert comparison["sport_matches"] is True
+    assert comparison["day_matches"] is True
+
+
+def test_comparison_keeps_missing_targets_as_none(client):
+    day = _new_day()
+    workout = _create_workout(client, day)
+    activity_id = _create_activity(day)
+
+    assert _confirm(client, workout["id"], activity_id).status_code == 201
+
+    response = client.get(
+        "/plan/matches/comparison",
+        params={
+            "from_day": day.isoformat(),
+            "to_day": day.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200
+    comparison = response.json()[0]["comparison"]
+
+    assert comparison["duration"]["target_s"] is None
+    assert comparison["duration"]["delta_s"] is None
+    assert comparison["duration"]["delta_pct"] is None
+
+    assert comparison["distance"]["target_m"] is None
+    assert comparison["distance"]["delta_m"] is None
+    assert comparison["distance"]["delta_pct"] is None
+
+
+def test_audit_rejects_invalid_date_range(client):
+    today = date.today()
+
+    response = client.get(
+        "/plan/matches/audit",
+        params={
+            "from_day": (today + timedelta(days=1)).isoformat(),
+            "to_day": today.isoformat(),
+        },
+    )
+
+    assert response.status_code == 422
