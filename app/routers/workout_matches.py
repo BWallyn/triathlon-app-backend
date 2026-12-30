@@ -1,9 +1,9 @@
 """Rapprochement entre séances planifiées et activités réalisées."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,7 +17,7 @@ LOCAL_TZ = ZoneInfo("Europe/Paris")
 
 def _local_day(value: datetime) -> date:
     # Les timestamps Activity sont stockés en UTC, sans tzinfo dans la DB.
-    aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value
     return aware.astimezone(LOCAL_TZ).date()
 
 
@@ -191,7 +191,7 @@ def confirm_match(body: MatchIn, session: Session = Depends(get_session)):
         rejected.status = "confirmed"
         rejected.method = body.method
         rejected.confidence = body.confidence
-        rejected.updated_at = datetime.utcnow()
+        rejected.updated_at = datetime.now(UTC)
         match = rejected
     else:
         match = WorkoutActivityMatch(
@@ -212,25 +212,43 @@ def confirm_match(body: MatchIn, session: Session = Depends(get_session)):
 def reject_suggestion(body: RejectIn, session: Session = Depends(get_session)):
     workout = session.get(PlannedWorkout, body.planned_workout_id)
     activity = session.get(Activity, body.activity_id)
+
     if workout is None or activity is None:
         raise HTTPException(404, "Séance planifiée ou activité introuvable")
+
+    if workout.status != "planned":
+        raise HTTPException(409, "Impossible de rejeter une association pour une séance annulée")
+
     if workout.sport != activity.sport or _local_day(activity.start_time) != workout.day:
         raise HTTPException(422, "Le sport et le jour local doivent correspondre")
 
-    existing = session.scalar(select(WorkoutActivityMatch).where(
-        WorkoutActivityMatch.planned_workout_id == workout.id,
-        WorkoutActivityMatch.activity_id == activity.id,
-    ))
+    existing = session.scalar(
+        select(WorkoutActivityMatch).where(
+            WorkoutActivityMatch.planned_workout_id == workout.id,
+            WorkoutActivityMatch.activity_id == activity.id,
+        )
+    )
+
     if existing:
+        if existing.status == "confirmed":
+            raise HTTPException(
+                409,
+                "Cette association est déjà confirmée. Supprime-la avant de la rejeter.",
+            )
+
+        # Le rejet est déjà enregistré : on actualise simplement sa date.
         existing.status = "rejected"
-        existing.updated_at = datetime.utcnow()
+        existing.updated_at = datetime.now(UTC)
     else:
-        session.add(WorkoutActivityMatch(
-            planned_workout_id=workout.id,
-            activity_id=activity.id,
-            method="automatic",
-            status="rejected",
-        ))
+        session.add(
+            WorkoutActivityMatch(
+                planned_workout_id=workout.id,
+                activity_id=activity.id,
+                method="automatic",
+                status="rejected",
+            )
+        )
+
     session.commit()
     return {"status": "rejected"}
 
