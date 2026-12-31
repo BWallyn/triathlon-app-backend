@@ -333,3 +333,66 @@ class PerformanceTest(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=datetime.utcnow
     )
+
+
+class TrainingZoneSet(Base):
+    """A versioned set of training zones generated from a validated test."""
+
+    __tablename__ = "training_zone_sets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    test_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("performance_tests.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    test_type: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    reference_value: Mapped[float] = mapped_column(Float, nullable=False)
+    reference_unit: Mapped[str] = mapped_column(String(16), nullable=False)
+    calculation_method: Mapped[str] = mapped_column(String(120), nullable=False)
+    calculation_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false", index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.utcnow
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class TrainingZone(Base):
+    """A calculated or manually overridden zone within a zone set."""
+
+    __tablename__ = "training_zones"
+    __table_args__ = (
+        UniqueConstraint("zone_set_id", "code", name="uq_training_zone_set_code"),
+        CheckConstraint(
+            "origin IN ('calculated', 'manual')",
+            name="ck_training_zones_origin",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    zone_set_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("training_zone_sets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    code: Mapped[str] = mapped_column(String(8), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    lower_bound: Mapped[float | None] = mapped_column(Float, nullable=True)
+    upper_bound: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unit: Mapped[str] = mapped_column(String(16), nullable=False)
+    calculated_lower_bound: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    calculated_upper_bound: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    origin: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="calculated", server_default="calculated"
+    )
+    override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

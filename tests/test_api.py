@@ -18,6 +18,30 @@ def test_settings_roundtrip_and_missing(client):
     assert r["ftp_w"] == 200 and r["missing"]["power"] == []
 
 
+def test_activity_load_uses_settings(client):
+    with Session(get_engine()) as s:
+        s.add(
+            Activity(
+                file_hash="activity-load-route",
+                start_time=datetime(2025, 1, 1),
+                sport="bike",
+                indoor=True,
+                duration_s=3600,
+                avg_power=180,
+                norm_power=200,
+            )
+        )
+        s.commit()
+
+    client.put("/settings", json={"ftp_w": 200})
+    activities = client.get(
+        "/activities", params={"from_day": "2025-01-01", "to_day": "2025-01-01"}
+    ).json()
+
+    assert activities[0]["load"] == 100
+    assert activities[0]["load_method"] == "tss_power"
+
+
 def test_upload_rejects_garbage(client):
     r = client.post("/activities/upload", files=[("files", ("x.fit", b"not a fit", "application/octet-stream"))])
     assert r.json()["results"][0]["status"] == "error"
@@ -34,8 +58,8 @@ def test_wellness_upsert_and_summary(client):
     client.put("/settings", json={"ftp_w": 200})
     text = client.get("/summary/coach").json()["text"]
     assert "tss_power" in text and "ESTIMÉE" in text
-    pmc = client.get("/metrics/pmc").json()
-    assert pmc["series"][-1]["warmup"] is True
+    pmc = client.get("/metrics/pmc", params={"days": 36500}).json()
+    assert pmc["series"][0]["warmup"] is True
 
 
 def test_coach_summary_previous_day_excludes_today(client):
