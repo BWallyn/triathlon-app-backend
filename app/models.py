@@ -289,3 +289,47 @@ class WorkoutActivityMatch(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow
     )
+
+
+class PerformanceTest(Base):
+    """A recorded performance test and its calculated reference."""
+
+    __tablename__ = "performance_tests"
+    __table_args__ = (
+        CheckConstraint(
+            "sport IN ('run', 'bike', 'swim')",
+            name="ck_performance_tests_sport",
+        ),
+        CheckConstraint(
+            "test_type IN ('run_vma', 'run_lthr', 'bike_ftp', 'swim_css')",
+            name="ck_performance_tests_type",
+        ),
+        CheckConstraint(
+            "source IN ('coach', 'club', 'personal')",
+            name="ck_performance_tests_source",
+        ),
+        CheckConstraint(
+            "reference_value > 0",
+            name="ck_performance_tests_reference_positive",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sport: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    test_type: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    protocol: Mapped[str] = mapped_column(String(24), nullable=False)
+    test_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    raw_results: Mapped[dict] = mapped_column(JSON, nullable=False)
+    reference_value: Mapped[float] = mapped_column(Float, nullable=False)
+    reference_unit: Mapped[str] = mapped_column(String(16), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_validated: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    validated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.utcnow
+    )
